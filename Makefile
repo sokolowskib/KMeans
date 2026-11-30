@@ -2,7 +2,7 @@ NVCC  ?= nvcc
 ARCH  ?= sm_75
 FLAGS  = -O2 -arch=$(ARCH) -Xcompiler -Wall,-Wextra
 
-OBJ = main.o io.o kmeans_cpu.o kmeans_gpu1.o
+OBJ = main.o io.o kmeans_cpu.o kmeans_gpu1.o kmeans_gpu2.o
 HDR = $(wildcard *.h)
 
 KMeans: $(OBJ)

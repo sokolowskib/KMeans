@@ -9,9 +9,10 @@
 #include "io.h"
 #include "kmeans_cpu.h"
 #include "kmeans_gpu1.h"
+#include "kmeans_gpu2.h"
 void usage()
 {
-    printf("Help: ./Kmeans data_format computation_method input_file output_file\n");
+    printf("Help: ./KMeans data_format computation_method input_file output_file\n");
     printf("\t-data_format: [txt, bin]\n");
     printf("\t-computation_method: [cpu, gpu1, gpu2]\n");
     printf("\t-input_file: path to file\n");
@@ -39,7 +40,7 @@ struct Method
     void (*run)(const Data&, double*, int*);
 };
 
-static const Method methods[] = {{"cpu", kmeans_cpu}, {"gpu1", kmeans_gpu1}};
+static const Method methods[] = {{"cpu", kmeans_cpu}, {"gpu1", kmeans_gpu1}, {"gpu2", kmeans_gpu2}};
 struct FileOption
 {
     const char* name;
