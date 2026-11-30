@@ -1,0 +1,9 @@
+CompileFlags:
+  Add:
+    - --cuda-path=/usr/local/cuda-12.6
+    - -I/usr/local/cuda-12.6/include
+---
+If:
+  PathMatch: .*\.(cu|cuh)$|.*cuda_utils\.h$
+CompileFlags:
+  Add: [-xcuda, --cuda-gpu-arch=sm_75, --no-cuda-version-check]
