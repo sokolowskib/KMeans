@@ -1,135 +1,135 @@
-# Projekt 1.9 „Clustering using k-means algorithm”
+# Project 1.9 "Clustering using k-means algorithm"
 
-Program dzieli zbiór punktów na `k` klastrów algorytmem k-średnich. Obliczenia można wykonać na CPU albo na GPU, przy czym na GPU zaimplementowane są dwie różne metody liczenia nowych centroidów, tak aby dało się je ze sobą porównać.
+The program divides a set of points into `k` clusters using the k-means algorithm. The computations can be performed on the CPU or on the GPU, and two different methods of computing the new centroids are implemented on the GPU, so that they can be compared with each other.
 
-Zakres danych, dla których program jest przewidziany:
+The range of data the program is intended for:
 
-- liczba punktów `N` – do 50 milionów,
-- liczba wymiarów `d` – od 1 do 20,
-- liczba klastrów `k` – od 2 do 20.
+- number of points `N` – up to 50 million,
+- number of dimensions `d` – from 1 to 20,
+- number of clusters `k` – from 2 to 20.
 
-## Uruchomienie
+## Running
 
-Program kompilujemy poleceniem `make`, a uruchamiamy następująco:
+The program is compiled with the `make` command and run as follows:
 
 ```
 ./KMeans data_format computation_method input_file output_file
 ```
 
-gdzie:
+where:
 
-- `data_format` – format pliku wejściowego: `txt` albo `bin`,
-- `computation_method` – metoda obliczeń: `cpu`, `gpu1` albo `gpu2`,
-- `input_file` – ścieżka do pliku z danymi,
-- `output_file` – ścieżka do pliku, do którego zostaną zapisane wyniki.
+- `data_format` – format of the input file: `txt` or `bin`,
+- `computation_method` – computation method: `cpu`, `gpu1` or `gpu2`,
+- `input_file` – path to the data file,
+- `output_file` – path to the file the results will be written to.
 
-Wszystkie parametry są obowiązkowe, a wielkość liter ma znaczenie (`GPU1` nie zadziała). Przy niepoprawnym wywołaniu program wypisuje poprawną składnię i kończy działanie.
+All parameters are mandatory and they are case-sensitive (`GPU1` will not work). If the program is called incorrectly, it prints the correct syntax and exits.
 
 
-### Pliki wejściowe
+### Input files
 
-Format tekstowy jest wygodny do testów na małych danych. Pierwsza linia zawiera liczby `N d k`, a każda z kolejnych `N` linii zawiera `d` współrzędnych jednego punktu.
+The text format is convenient for testing on small data. The first line contains the numbers `N d k`, and each of the following `N` lines contains the `d` coordinates of one point.
 
-Format binarny zawiera te same dane, ale wczytuje się znacznie szybciej. Najpierw są trzy liczby typu `int` (`N`, `d`, `k`), a po nich współrzędne kolejnych punktów jako liczby typu `double`.
+The binary format contains the same data, but it loads much faster. First there are three numbers of type `int` (`N`, `d`, `k`), followed by the coordinates of consecutive points as numbers of type `double`.
 
-### Wyniki
+### Results
 
-Plik wynikowy zawiera najpierw `k` linii ze współrzędnymi centroidów, a następnie `N` linii z numerem klastra, do którego trafił każdy punkt.
+The output file first contains `k` lines with the coordinates of the centroids, followed by `N` lines with the number of the cluster each point was assigned to.
 
-W trakcie działania program wypisuje na standardowe wyjście:
+While running, the program prints to standard output:
 
-- parametry danych (`N`, `d`, `k`, format) i wybraną metodę,
-- kolejne fazy działania (wczytywanie, kopiowanie na GPU, obliczenia, kopiowanie z GPU, zapis) wraz z czasem trwania każdej z nich,
-- numer każdej iteracji i liczbę punktów, które w niej zmieniły klaster.
+- the data parameters (`N`, `d`, `k`, format) and the chosen method,
+- the consecutive phases of execution (loading, copying to the GPU, computation, copying from the GPU, writing) together with the duration of each of them,
+- the number of each iteration and the number of points that changed cluster in it.
 
-## Algorytm
+## Algorithm
 
-Początkowe centroidy to pierwsze `k` punktów z pliku. Każda iteracja składa się z dwóch kroków:
+The initial centroids are the first `k` points from the file. Each iteration consists of two steps:
 
-1. **Przypisanie** – każdy punkt trafia do klastra, którego centroid jest najbliżej.
-2. **Aktualizacja** – każdy centroid jest przesuwany na średnią punktów, które do niego należą.
+1. **Assignment** – each point goes to the cluster whose centroid is the closest.
+2. **Update** – each centroid is moved to the mean of the points that belong to it.
 
-Algorytm kończy się, gdy w danej iteracji żaden punkt nie zmieni klastra, albo po 100 iteracjach. Jeśli któryś klaster zostanie pusty, jego centroid pozostaje bez zmian.
+The algorithm stops when no point changes cluster in a given iteration, or after 100 iterations. If any cluster becomes empty, its centroid stays unchanged.
 
-Pierwszy krok jest niezależny dla każdego punktu, więc zrównoleglenie go jest proste. Trudniejszy jest drugi krok: miliony punktów trzeba zsumować do `k` centroidów, każdy po `d` współrzędnych, a sąsiednie punkty zwykle należą do różnych klastrów. Właśnie tym różnią się metody `gpu1` i `gpu2`.
+The first step is independent for each point, so parallelizing it is simple. The second step is harder: millions of points have to be summed into `k` centroids, each with `d` coordinates, and neighbouring points usually belong to different clusters. This is exactly where the `gpu1` and `gpu2` methods differ.
 
-## Przechowywanie danych
+## Data storage
 
-W pliku punkty są zapisane jeden po drugim, czyli najpierw wszystkie współrzędne pierwszego punktu, potem drugiego itd. Po wczytaniu przechowuję je w układzie **struktury tablic (SoA)**: najpierw pierwsza współrzędna wszystkich punktów, potem druga i tak dalej.
+In the file, the points are stored one after another, i.e. first all coordinates of the first point, then of the second one, and so on. After loading, I store them in the **structure of arrays (SoA)** layout: first the first coordinate of all points, then the second one, and so on.
 
-W danym kroku sąsiednie wątki obsługują sąsiednie punkty. Przy układzie SoA sąsiednie wątki czytają sąsiednie komórki pamięci, więc odczyty z pamięci globalnej są łączone w jedną transakcję. Przy układzie z pliku (AoS) każdy wątek czytałby z innego miejsca i przepustowość pamięci byłaby marnowana.
+In a given step, neighbouring threads handle neighbouring points. With the SoA layout, neighbouring threads read neighbouring memory cells, so reads from global memory are coalesced into a single transaction. With the layout from the file (AoS), each thread would read from a different place and memory bandwidth would be wasted.
 
-Wszystkie obliczenia wykonuję w podwójnej precyzji (`double`), tak jak zapisane są dane wejściowe.
+I perform all computations in double precision (`double`), the same as the input data is stored in.
 
-## Pamięć GPU
+## GPU memory
 
-- Punkty (SoA) – pamięć globalna, maksymalnie 8 GB.
-- Numery klastrów punktów – pamięć globalna, maksymalnie 200 MB.
-- Centroidy – pamięć stała, maksymalnie 3200 B.
-- Sumy i liczniki klastrów – pamięć globalna, w `gpu1` dodatkowo kopia każdego bloku w pamięci współdzielonej.
-- `gpu2` – klucze i indeksy do sortowania, maksymalnie 400 MB.
+- Points (SoA) – global memory, at most 8 GB.
+- Cluster numbers of the points – global memory, at most 200 MB.
+- Centroids – constant memory, at most 3200 B.
+- Cluster sums and counters – global memory, in `gpu1` additionally a per-block copy in shared memory.
+- `gpu2` – keys and indices for sorting, at most 400 MB.
 
-## Przesyłanie danych
+## Data transfer
 
-- Host → device: punkty i początkowe centroidy, raz przed pętlą.
-- W każdej iteracji device → host tylko liczba punktów, które zmieniły klaster.
-- Nowe centroidy kopiowane są do pamięci stałej wewnątrz karty (device → device).
-- Device → host po zakończeniu: centroidy i numery klastrów.
+- Host → device: points and initial centroids, once before the loop.
+- In each iteration, device → host only the number of points that changed cluster.
+- New centroids are copied to constant memory within the card (device → device).
+- Device → host after finishing: centroids and cluster numbers.
 
-## Wersja CPU
+## CPU version
 
-Zwykła, jednowątkowa implementacja obu kroków algorytmu. Służy jako punkt odniesienia przy porównywaniu czasów oraz do sprawdzania poprawności wyników z GPU.
+A plain, single-threaded implementation of both steps of the algorithm. It serves as a reference point when comparing times and for checking the correctness of the GPU results.
 
-## Podział na bloki i wątki
+## Blocks and threads
 
-Bloki mają po 256 wątków. Każdy wątek obsługuje wiele punktów pętlą grid-stride. Liczba bloków na multiprocesor jest wyznaczana funkcją `cudaOccupancyMaxActiveBlocksPerMultiprocessor`.
+Blocks have 256 threads each. Each thread handles many points with a grid-stride loop. The number of blocks per multiprocessor is determined with the `cudaOccupancyMaxActiveBlocksPerMultiprocessor` function.
 
-## Wersje GPU
+## GPU versions
 
-Krok przypisania jest w obu wersjach taki sam. Każdy wątek liczy odległość swojego punktu do wszystkich centroidów i wybiera najbliższy. Centroidy trzymam w pamięci stałej (`__constant__`), ponieważ w danej chwili wszystkie wątki czytają tę samą wartość. Przy okazji zliczana jest liczba punktów, które zmieniły klaster. Zmiany zliczane są w obrębie bloku, a do licznika globalnego trafia jeden `atomicAdd` na blok.
+The assignment step is the same in both versions. Each thread computes the distance from its point to all centroids and picks the closest one. I keep the centroids in constant memory (`__constant__`), because at any given moment all threads read the same value. Along the way, the number of points that changed cluster is counted. Changes are counted within a block, and a single `atomicAdd` per block goes to the global counter.
 
-### gpu1 – sumy w pamięci współdzielonej
+### gpu1 – sums in shared memory
 
-Każdy blok wątków ma w pamięci współdzielonej własną tablicę sum współrzędnych i liczników punktów dla każdego klastra. Wątek dodaje swój punkt do sum odpowiedniego klastra za pomocą `atomicAdd`. Gdy cały blok skończy, jego sumy częściowe są dodawane (również atomowo) do sum globalnych. Na końcu osobny kernel dzieli sumy przez liczniki, dzięki czemu otrzymujemy nowe centroidy.
+Each thread block has, in shared memory, its own array of coordinate sums and point counters for each cluster. A thread adds its point to the sums of the appropriate cluster using `atomicAdd`. When the whole block finishes, its partial sums are added (also atomically) to the global sums. Finally, a separate kernel divides the sums by the counters, which gives us the new centroids.
 
-Średniej nie można liczyć osobno w każdym bloku i potem uśredniać, bo bloki mają różną liczbę punktów z danego klastra. Dlatego między blokami przekazywane są sumy i liczniki, a dzielenie odbywa się raz, na samym końcu.
+The mean cannot be computed separately in each block and then averaged, because blocks have different numbers of points from a given cluster. That is why sums and counters are passed between blocks, and the division happens once, at the very end.
 
-Metoda przechodzi przez dane tylko raz. Jej słabym punktem jest to, że przy małej liczbie klastrów wiele wątków jednocześnie dodaje do tych samych komórek i operacje atomowe zaczynają się kolejkować.
+The method goes through the data only once. Its weak point is that with a small number of clusters, many threads add to the same cells at the same time and the atomic operations start to queue up.
 
-Przypisanie i sumowanie wykonuje jeden kernel. Jedna iteracja wygląda tak:
+Assignment and summation are performed by a single kernel. One iteration looks like this:
 
-1. Zerowanie sum i liczników.
-2. Kernel przypisania i sumowania.
-3. Kernel dzielenia sum przez liczniki.
-4. Skopiowanie licznika zmian na hosta.
+1. Zeroing the sums and counters.
+2. Assignment and summation kernel.
+3. Kernel dividing the sums by the counters.
+4. Copying the change counter to the host.
 
-### gpu2 – sortowanie i redukcja (Thrust)
+### gpu2 – sorting and reduction (Thrust)
 
-Ta wersja korzysta z biblioteki Thrust. Numery klastrów sortowane są funkcją `sort_by_key` razem z indeksami punktów. Po sortowaniu punkty z tego samego klastra leżą obok siebie, choć same współrzędne nie są przenoszone w pamięci, przestawiana jest tylko tablica indeksów.
+This version uses the Thrust library. The cluster numbers are sorted with the `sort_by_key` function together with the point indices. After sorting, points from the same cluster lie next to each other, although the coordinates themselves are not moved in memory, only the index array is rearranged.
 
-Następnie funkcja `reduce_by_key` sumuje spójne fragmenty o tym samym kluczu: raz, żeby policzyć punkty w każdym klastrze, i raz dla każdego wymiaru, żeby policzyć sumy współrzędnych. Na koniec, tak jak w `gpu1`, sumy są dzielone przez liczniki.
+Then the `reduce_by_key` function sums contiguous segments with the same key: once to count the points in each cluster, and once for each dimension to compute the coordinate sums. Finally, as in `gpu1`, the sums are divided by the counters.
 
-Jedna iteracja wygląda tak:
+One iteration looks like this:
 
-1. Kernel przypisania.
-2. Skopiowanie numerów klastrów do tablicy kluczy i wypełnienie tablicy indeksów funkcją `sequence`.
-3. `sort_by_key` na kluczach i indeksach.
-4. `reduce_by_key` dla liczników i dla każdego wymiaru, przy czym współrzędne czytane są przez posortowane indeksy, bez kopiowania.
-5. Kernel, który wpisuje wyniki według zwróconych kluczy i dzieli sumy przez liczniki.
+1. Assignment kernel.
+2. Copying the cluster numbers to the key array and filling the index array with the `sequence` function.
+3. `sort_by_key` on the keys and indices.
+4. `reduce_by_key` for the counters and for each dimension, where the coordinates are read through the sorted indices, without copying.
+5. A kernel that writes the results according to the returned keys and divides the sums by the counters.
 
-Nie ma tu operacji atomowych ani konfliktów przy zapisie. W każdej iteracji trzeba jednak posortować wszystkie punkty i wykonać `d + 1` redukcji, dlatego spodziewane jest, że ta wersja będzie wolniejsza od `gpu1`.
+There are no atomic operations or write conflicts here. However, in each iteration all points have to be sorted and `d + 1` reductions have to be performed, which is why this version is expected to be slower than `gpu1`.
 
-## Środowisko
+## Environment
 
-Kompilacja:
+Compilation:
 
-- `nvcc` i `Makefile`
+- `nvcc` and `Makefile`
 
-Biblioteki:
+Libraries:
 
-- Thrust zaimplementowany w CUDA Toolkit
+- Thrust implemented in the CUDA Toolkit
 
-## Uwagi
+## Notes
 
-- W `gpu1` kolejność dodawania atomowego nie jest ustalona, więc sumy mogą różnić się na ostatnich bitach między uruchomieniami. W rzadkich przypadkach punkt leżący niemal dokładnie między dwoma centroidami może przez to trafić do innego klastra niż w wersji CPU.
-- Operacja `atomicAdd` na typie `double` jest dostępna sprzętowo dopiero od architektury sm_60, dlatego program jest przeznaczony na T4, a nie na starsze karty z `gpunode1` i `gpunode2`.
+- In `gpu1` the order of atomic additions is not fixed, so the sums may differ in the last bits between runs. In rare cases, a point lying almost exactly between two centroids may therefore end up in a different cluster than in the CPU version.
+- The `atomicAdd` operation on the `double` type is available in hardware only from the sm_60 architecture onwards, which is why the program is intended for the T4 and not for the older cards on `gpunode1` and `gpunode2`.
