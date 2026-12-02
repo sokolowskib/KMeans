@@ -1,21 +1,14 @@
 #include "kmeans_cpu.h"
 #include <algorithm>
 #include <cmath>
-#define MAX_ITER 100
+#include "common.h"
 
 void kmeans_cpu(const Data& data, double* centroids, int* labels)
 {
     // 1. centroid and label initialization
-    // before any iterations, centroids are the first k points, and all labels are 0
+    // labels start at 0 like in the reference run, so the change count of iteration 0 matches it
 
-    for (int i = 0; i < data.k; ++i)
-    {
-        for (int j = 0; j < data.d; ++j)
-        {
-            centroids[j * data.k + i] = data.x[j * data.N + i];
-        }
-    }
-
+    take_first_k(data, centroids);
     std::fill(labels, labels + data.N, 0);
     std::vector<double> sums(data.k * data.d);
     std::vector<int> counts(data.k);

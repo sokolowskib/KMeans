@@ -1,15 +1,13 @@
 #include <cstdio>
 #include "cuda_utils.h"
 #include "kmeans_gpu1.h"
-#define MAX_ITER 100
-#define BLOCK_SIZE 256
 
 __device__ int d_change_count = 0;
 __constant__ double d_centroids[MAX_K * MAX_D];
 
 __global__ void distribute(double* d_x, int* d_label, double* sums, int* counts, int d, int N, int k)
 {
-    // intitialization of shared sum array, to reduce number of atomicadds to global result array
+    // initialization of shared sum array, to reduce number of atomicAdds to global result array
     __shared__ double s_sums[MAX_D * MAX_K];
     __shared__ int s_counts[MAX_K];
     __shared__ int s_change_count;
@@ -104,24 +102,11 @@ void kmeans_gpu1(const Data& data, double* centroids, int* labels)
     const int eraser = 0;
     int h_change_count = 0;
     DeviceArr<double> d_centroids_result(data.d * data.k);
-    for (int i = 0; i < data.k; ++i)
-    {
-        for (int j = 0; j < data.d; ++j)
-        {
-            centroids[j * data.k + i] = data.x[j * data.N + i];
-        }
-    }
 
-    int sm_count;
-    // 0 is the default gpu number
-    CUDA_CHECK(cudaDeviceGetAttribute(&sm_count, cudaDevAttrMultiProcessorCount, 0));
+    take_first_k(data, centroids);
 
-    int max_blocks_per_sm;
-    // 0 is the ammount of dynamic shared mem on gpu, here is 0 because the __shared__ members are static
-    CUDA_CHECK(cudaOccupancyMaxActiveBlocksPerMultiprocessor(&max_blocks_per_sm, distribute, BLOCK_SIZE, 0));
-
-    int block_count = max_blocks_per_sm * sm_count;
-    int recalc_block_count = (data.k * data.d) / BLOCK_SIZE + 1;
+    int blocks = block_count((const void*)distribute);
+    int recalc_blocks = recalc_block_count(data);
     cudaEvent_t start;
     cudaEvent_t end;
     CUDA_CHECK(cudaEventCreate(&start));
@@ -150,7 +135,7 @@ void kmeans_gpu1(const Data& data, double* centroids, int* labels)
         CUDA_CHECK(cudaMemset(counts.ptr, 0, sizeof(int) * data.k));
         CUDA_CHECK(cudaMemcpyToSymbol(d_change_count, &eraser, sizeof(int)));
 
-        distribute<<<block_count, BLOCK_SIZE>>>(d_x.ptr, d_label.ptr, sums.ptr, counts.ptr, data.d, data.N, data.k);
+        distribute<<<blocks, BLOCK_SIZE>>>(d_x.ptr, d_label.ptr, sums.ptr, counts.ptr, data.d, data.N, data.k);
         CUDA_CHECK(cudaGetLastError());
 
         CUDA_CHECK(cudaMemcpyFromSymbol(&h_change_count, d_change_count, sizeof(int), 0));
@@ -159,7 +144,7 @@ void kmeans_gpu1(const Data& data, double* centroids, int* labels)
         if (h_change_count == 0)
             break;
 
-        recalculate<<<recalc_block_count, BLOCK_SIZE>>>(sums.ptr, counts.ptr, data.d, data.k, d_centroids_result.ptr);
+        recalculate<<<recalc_blocks, BLOCK_SIZE>>>(sums.ptr, counts.ptr, data.d, data.k, d_centroids_result.ptr);
         CUDA_CHECK(cudaGetLastError());
 
         CUDA_CHECK(cudaMemcpyToSymbol(d_centroids, d_centroids_result.ptr, sizeof(double) * data.d * data.k, 0,

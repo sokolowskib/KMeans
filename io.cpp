@@ -9,11 +9,11 @@ static void check_header(long N, int d, int k)
     if (N <= 0)
         throw std::runtime_error("N must be positive");
     if (d < 1 || d > MAX_D)
-        throw std::runtime_error("d must be in range (1,20)");
+        throw std::runtime_error("d must be in range [1,20]");
     if (k < 2 || k > MAX_K)
-        throw std::runtime_error("k must be in range (2,20)");
+        throw std::runtime_error("k must be in range [2,20]");
     if (k > N)
-        throw std::runtime_error("k must be smaller than N");
+        throw std::runtime_error("k must not be greater than N");
 }
 Data read_txt(const char* path)
 {
